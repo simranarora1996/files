@@ -109,6 +109,84 @@ def plot_ppc(trials_real, posterior_samples, n_ppc_draws=50, out_png="ppc.png",
     print(f"Saved {out_png}")
 
 
+def plot_drt_distribution(trials_real, posterior_samples, n_ppc_draws=50, n_obs=None,
+                           dt=0.005, t_max=2.5, dr_window=0.25, seed=0,
+                           out_png="drt_distribution.png", title="", ax=None):
+    """Double-response-time (DRT) distribution: empirical histogram (real
+    double-response trials only, i.e. dr == 1) vs. the posterior-predictive
+    DRT distribution obtained by simulating from the TRAINED model at
+    posterior draws fitted to this participant's data.
+
+    trials_real : array (n_obs, 4) = [rt, correct, dr, drt]
+    posterior_samples : array (n_draws, n_params) from `approximator.sample`
+    n_obs : number of trials to simulate per posterior draw; defaults to
+        trials_real.shape[0] so the model-implied P(DR) is comparable.
+    """
+    n_obs = n_obs or trials_real.shape[0]
+    rng = np.random.default_rng(seed)
+
+    real_dr_mask = trials_real[:, 2] == 1
+    real_drt = trials_real[real_dr_mask, 3]
+    real_p_dr = real_dr_mask.mean()
+
+    idx = rng.choice(posterior_samples.shape[0],
+                      size=min(n_ppc_draws, posterior_samples.shape[0]), replace=False)
+    theta_draws = posterior_samples[idx]
+    sim = simulate_batch(theta_draws, n_obs=n_obs, dt=dt, t_max=t_max,
+                          dr_window=dr_window, rng=rng)  # (n_ppc_draws, n_obs, 4)
+    model_dr_mask = sim[:, :, 2] == 1
+    model_drt = sim[:, :, 3][model_dr_mask]
+    model_p_dr = model_dr_mask.mean()
+
+    standalone = ax is None
+    if standalone:
+        fig, ax = plt.subplots(figsize=(7, 5))
+
+    bins = np.linspace(0.0, dr_window, 30)
+    ax.hist(real_drt, bins=bins, density=True, color="#2a78d6", alpha=0.55,
+             label=f"empirical (n={len(real_drt)}, P(DR)={real_p_dr:.3f})")
+    ax.hist(model_drt, bins=bins, density=True, color="#eb6834", alpha=0.55,
+             label=f"model / trained posterior (n={len(model_drt)}, P(DR)={model_p_dr:.3f})")
+    ax.axvline(real_drt.mean() if len(real_drt) else np.nan, color="#2a78d6", lw=2, ls="--")
+    ax.axvline(model_drt.mean() if len(model_drt) else np.nan, color="#eb6834", lw=2, ls="--")
+    ax.set_xlabel("Double-response time (s, relative to initial response)")
+    ax.set_ylabel("Density")
+    ax.set_title(title or "DRT distribution: empirical vs. trained-model posterior predictive")
+    ax.legend(fontsize=8)
+
+    if standalone:
+        plt.tight_layout()
+        plt.savefig(out_png, dpi=150)
+        plt.close(fig)
+        print(f"Saved {out_png}")
+    return {"real_drt": real_drt, "model_drt": model_drt,
+            "real_p_dr": real_p_dr, "model_p_dr": model_p_dr}
+
+
+def plot_drt_distribution_grid(participants, results, n_ppc_draws=50,
+                                out_png="drt_distribution_all.png", **kwargs):
+    """Grid version of `plot_drt_distribution`, one panel per participant,
+    sharing a single figure/legend layout -- convenient overview across all
+    fitted participants at once."""
+    pids = list(participants.keys())
+    n = len(pids)
+    ncols = min(2, n)
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6.5 * ncols, 4.5 * nrows), squeeze=False)
+
+    for i, pid in enumerate(pids):
+        ax = axes[i // ncols, i % ncols]
+        plot_drt_distribution(participants[pid], results[pid], n_ppc_draws=n_ppc_draws,
+                               title=f"DRT distribution -- {pid}", ax=ax, **kwargs)
+    for j in range(n, nrows * ncols):
+        axes[j // ncols, j % ncols].axis("off")
+
+    plt.tight_layout()
+    plt.savefig(out_png, dpi=150)
+    plt.close(fig)
+    print(f"Saved {out_png}")
+
+
 def posterior_pairplot(posterior_samples, out_png="posterior_pairs.png", title=""):
     n_params = posterior_samples.shape[1]
     fig, axes = plt.subplots(n_params, n_params, figsize=(2.2 * n_params, 2.2 * n_params))
