@@ -79,7 +79,7 @@ def sample_prior(batch_size, rng=None):
     v_e = rng.uniform(*PRIOR_RANGES["v_e"], size=batch_size)
     b = rng.uniform(*PRIOR_RANGES["b"], size=batch_size)
     frac = rng.uniform(*A_FRACTION_RANGE, size=batch_size)
-    A = frac * b
+    A = frac * b #A is sampled as a fraction of b to ensure A < b
     t0 = rng.uniform(*PRIOR_RANGES["t0"], size=batch_size)
     theta = np.stack([v_c, v_e, b, A, t0], axis=1)
     return theta
@@ -88,13 +88,13 @@ def sample_prior(batch_size, rng=None):
 # ---------------------------------------------------------------------------
 # Simulator
 # ---------------------------------------------------------------------------
-
+#the simulator runs one person's race
 def simulate_rdm_dr_trials(
     theta,
     n_obs,
-    dt=0.001,
-    t_max=3.0,
-    dr_window=0.25,
+    dt=0.001, #time step for Euler-Maruyama integration (s)
+    t_max=3.0, #give up if nobody crosses the threshold after 3 seconds
+    dr_window=0.25, #window for double response (s)
     rng=None,
 ):
     """Simulate `n_obs` iid trials from the RDM + double-response model for
@@ -135,12 +135,12 @@ def simulate_rdm_dr_trials(
 
     # Already-at-threshold at t=0 is possible in principle if A >= b, but we
     # enforce A < b in the prior, so x_i(0) < b always.
-
+#SDE implementation: Euler-Maruyama scheme on a fixed time grid, vectorised over trials
     for step in range(1, total_steps + 1):
         x_c = x_c + v_c * dt + rng.normal(0.0, 1.0, size=n_obs) * sqdt
         x_e = x_e + v_e * dt + rng.normal(0.0, 1.0, size=n_obs) * sqdt
 
-        newly_c = (x_c >= b) & (cross_c < 0)
+        newly_c = (x_c >= b) & (cross_c < 0) #recording who crosses the line and when
         newly_e = (x_e >= b) & (cross_e < 0)
         if newly_c.any():
             cross_c[newly_c] = step
@@ -149,7 +149,7 @@ def simulate_rdm_dr_trials(
 
         # Early exit once every trial has at least one crossing AND we are
         # already dr_window past the *latest possible* first crossing --
-        # not worth the complexity here; we simply run the fixed grid.
+
 
     # --- resolve initial response ------------------------------------------------
     inf = total_steps + 10 ** 6
@@ -275,3 +275,4 @@ if __name__ == "__main__":
     print("accuracy:", out["correct"].mean())
     print("P(DR):", out["dr"].mean())
     print("timeouts:", out["timeout"].sum())
+#one person, raced 5000 times with one fixed set of knob values (not sampled from the prior at all)
