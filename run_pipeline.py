@@ -1,12 +1,14 @@
 """
-End-to-end driver, mirroring the 8 steps in the project brief. Run stage by
-stage (each is also runnable/importable on its own):
+End-to-end driver, mirroring the 8 steps in the project brief (plus a 9th,
+local sensitivity analysis). Run stage by stage (each is also
+runnable/importable on its own):
 
     python3 run_pipeline.py sanity      # step 2 sanity check (works here, no BayesFlow needed)
     python3 run_pipeline.py train       # steps 2-4 (needs `pip install bayesflow`)
     python3 run_pipeline.py validate    # step 5 (needs a saved approximator)
     python3 run_pipeline.py fit         # step 6 (needs a saved approximator + real CSV)
     python3 run_pipeline.py ppc         # step 7 (needs fit results; demo mode works standalone)
+    python3 run_pipeline.py sensitivity # step 9 (needs fit results; Part A works without BayesFlow)
 """
 import sys
 import keras 
@@ -50,7 +52,9 @@ def main():
         import pickle
         import bayesflow as bf  # noqa: F401  registers ContinuousApproximator for keras load
         from fit_real_data import load_participant_data, fit_all_participants
-        from posterior_predictive import plot_ppc, posterior_pairplot
+        from posterior_predictive import (
+            plot_ppc, posterior_pairplot, plot_drt_distribution, plot_drt_distribution_grid,
+        )
 
         participants = load_participant_data()
 
@@ -72,6 +76,19 @@ def main():
                      title=f"Posterior predictive check -- {pid}")
             posterior_pairplot(samples, out_png=f"posterior_pairs_{pid}.png",
                                title=f"Posterior marginals -- {pid}")
+            plot_drt_distribution(trials, samples, out_png=f"drt_distribution_{pid}.png",
+                                   title=f"DRT distribution -- {pid}")
+        plot_drt_distribution_grid(participants, results)
+
+    elif stage == "sensitivity":
+        # Step 9: local one-at-a-time sensitivity analysis. Part A
+        # (simulator behavior) always runs; Part B (posterior/fit
+        # robustness) needs the trained approximator, loaded exactly as in
+        # validate/fit/ppc above.
+        import bayesflow as bf  # noqa: F401  registers ContinuousApproximator for keras load
+        from sensitivity_analysis import run_sensitivity_analysis
+        approximator = keras.saving.load_model("rdm_dr_approximator1.keras")
+        run_sensitivity_analysis(approximator)
 
     else:
         print(f"Unknown stage '{stage}'. See module docstring.")

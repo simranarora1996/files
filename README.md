@@ -217,6 +217,32 @@ Fill in this section with your *actual* numeric results (RMSE/bias/SBC/
 coverage plots, and the real PPC figures) once you've run the BayesFlow
 stages in an environment with the package installed.
 
+## 9. Local sensitivity analysis (`sensitivity_analysis.py`)
+
+Two complementary **local, one-at-a-time** sensitivity analyses, both
+anchored on each participant's already-fitted posterior mean
+(`posterior_summary.csv`) rather than swept across the full prior -- this is
+the empirically relevant region for the participants actually fit. Only S1
+and S2 are analyzed: S2/S3/S4 are byte-identical rows in
+`double_responding_data.csv`, so S3/S4 would just duplicate S2.
+
+- **Part A -- simulator behavior** (pure numpy, no BayesFlow needed): sweeps
+  each of the 5 parameters one at a time around a participant's fitted
+  center (in `(v_c, v_e, b, frac, t0)` space, where `frac = A/b`, so `A < b`
+  stays valid at every point), holding the other 4 fixed, and tracks how
+  accuracy, P(DR), P(DR|correct/error), mean RT, mean DRT, and a DRT-shape
+  skew proxy respond -- directly targeted at explaining the over-prediction
+  finding above (`sensitivity_simulator_S1.png`, `_S2.png`, `_all.png`,
+  `sensitivity_simulator_summary.csv`).
+- **Part B -- posterior/fit robustness** (needs the trained approximator):
+  perturbs each parameter by +-1 posterior SD, re-simulates, and re-runs the
+  *trained* network's posterior to see whether the shift lands on the
+  perturbed parameter's own posterior mean (good local identifiability) or
+  leaks into a different parameter's estimate -- turning the `v_e`/`b`/`A`
+  trade-off visible in the posterior pairplots above into a numeric 5x5
+  response matrix per participant (`sensitivity_posterior_S1.png`, `_S2.png`,
+  `_all.png`, `sensitivity_posterior_response_matrix.csv`).
+
 ## Files
 
 | File | What it does | Verified here? |
@@ -227,6 +253,7 @@ stages in an environment with the package installed.
 | `validate_recovery.py` | Parameter recovery, RMSE/bias, SBC, coverage | No (needs trained approximator) |
 | `fit_real_data.py` | Load real CSV, per-participant posterior inference | No (needs approximator + CSV) |
 | `posterior_predictive.py` | PPC plots, posterior pair plots | Yes (`demo_ppc.png`, synthetic stand-in) |
+| `sensitivity_analysis.py` | Local sensitivity analysis (simulator behavior + posterior robustness) | Part A: Yes; Part B: No (needs a working BayesFlow/Keras install) |
 | `run_pipeline.py` | Single CLI entry point for all stages | — |
 
 ## How to run (in an environment with BayesFlow + a Keras backend installed)
@@ -240,4 +267,5 @@ python run_pipeline.py validate         # step 5: recovery / SBC / coverage
 # put your CSV at the path set in fit_real_data.CSV_PATH, then:
 python3 run_pipeline.py fit              # step 6: fit real participants
 python3 run_pipeline.py ppc              # step 7: PPC (edit __main__ to use real fit results)
+python3 run_pipeline.py sensitivity      # step 9: local sensitivity analysis
 ```
