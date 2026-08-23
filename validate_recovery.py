@@ -225,17 +225,82 @@ def coverage_analysis(theta_true, posterior_samples, levels=(0.5, 0.8, 0.9, 0.95
     print(f"Saved {out_png}")
     return empirical
 
+# ---------------------------------------------------------------------------
+# Posterior contraction
+# ---------------------------------------------------------------------------
+
+def posterior_contraction(theta_true, posterior_samples,
+                          out_png="posterior_contraction.png",
+                          n_prior_samples=100000,
+                          seed=0):
+    """
+    Posterior contraction:
+        contraction = 1 - posterior_variance / prior_variance
+
+    Higher contraction means the posterior is substantially narrower
+    than the prior, indicating that the data are informative about
+    the parameter.
+    """
+
+    theta_true = _normalize_theta(theta_true)
+    posterior_samples = _normalize_posterior_samples(posterior_samples)
+
+    labels = _param_labels(theta_true, posterior_samples)
+    n_params = len(labels)
+
+    # Estimate prior variance empirically
+    rng = np.random.default_rng(seed)
+    prior_samples = sample_prior(n_prior_samples, rng=rng)
+    prior_var = np.var(prior_samples, axis=0)
+
+    # Posterior variance
+    post_var = np.var(posterior_samples, axis=1)
+
+    # Contraction
+    contraction = 1 - post_var[:, :n_params] / prior_var[:n_params]
+
+    median_contraction = np.median(contraction, axis=0)
+
+    print("Posterior contraction:")
+    for i, name in enumerate(labels):
+        print(f"  {name:5s}: {median_contraction[i]:.3f}")
+
+    fig, ax = plt.subplots(figsize=(6,4))
+
+    bars = ax.bar(labels, median_contraction)
+
+    ax.set_ylim(0,1)
+    ax.set_ylabel("Median posterior contraction")
+    ax.set_xlabel("Parameter")
+    ax.set_title("Posterior contraction")
+
+    for b, val in zip(bars, median_contraction):
+        ax.text(
+            b.get_x() + b.get_width()/2,
+            val + 0.02,
+            f"{val:.2f}",
+            ha="center",
+            fontsize=10
+        )
+
+    plt.tight_layout()
+    plt.savefig(out_png, dpi=150)
+    print(f"Saved {out_png}")
+
+    return contraction
+
 
 # ---------------------------------------------------------------------------
 def run_all(approximator, n_datasets=200, n_obs=300, num_posterior_samples=1000, seed=0):
     theta_true, data = generate_validation_set(n_datasets=n_datasets, n_obs=n_obs, seed=seed)
     posterior_samples = get_posterior_samples(approximator, data, num_samples=num_posterior_samples)
-
+    posterior_contraction(theta_true, posterior_samples)
     parameter_recovery(theta_true, posterior_samples)
     ranks = sbc_ranks(theta_true, posterior_samples)
     sbc_plot(ranks, num_posterior_samples)
-    sbc_ecdf_plot(ranks, num_posterior_samples)
+    sbc_ecdf_plot(ranks, num_posterior_samples) 
     coverage_analysis(theta_true, posterior_samples)
+    posterior_contraction(theta_true, posterior_samples)
 
 
 if __name__ == "__main__":
