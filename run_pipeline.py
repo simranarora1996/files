@@ -6,6 +6,7 @@ runnable/importable on its own):
     python3 run_pipeline.py sanity      # step 2 sanity check (works here, no BayesFlow needed)
     python3 run_pipeline.py train       # steps 2-4 (needs `pip install bayesflow`)
     python3 run_pipeline.py validate    # step 5 (needs a saved approximator)
+    python3 run_pipeline.py contraction # step 5b (needs a saved approximator): global posterior-contraction diagnostic
     python3 run_pipeline.py fit         # step 6 (needs a saved approximator + real CSV)
     python3 run_pipeline.py ppc         # step 7 (needs fit results; demo mode works standalone)
     python3 run_pipeline.py sensitivity # step 9 (needs fit results; Part A works without BayesFlow)
@@ -32,6 +33,18 @@ def main():
         # approximator = bf.approximators.Approximator.load("rdm_dr_approximator1.keras")
         approximator = keras.saving.load_model("rdm_dr_approximator1.keras")
         run_all(approximator)
+
+    elif stage == "contraction":
+        # Step 5b: global posterior-contraction diagnostic (Schad et al.,
+        # 2021) -- how much each parameter's posterior shrinks relative to
+        # the prior across a held-out validation set drawn from the FULL
+        # prior, and whether that shrinkage is centered on the truth.
+        # Complements validate_recovery.py's SBC/coverage and
+        # sensitivity_analysis.py's local, fit-anchored sensitivity.
+        import bayesflow as bf  # noqa: F401  registers ContinuousApproximator for keras load
+        from posterior_contraction import run_contraction_analysis
+        approximator = keras.saving.load_model("rdm_dr_approximator1.keras")
+        run_contraction_analysis(approximator)
 
     elif stage == "fit":
         import bayesflow as bf

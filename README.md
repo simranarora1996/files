@@ -146,6 +146,32 @@ ground truth:
   true parameter falls inside the corresponding interval — should track the
   diagonal.
 
+## 5b. Global posterior-contraction diagnostic (`posterior_contraction.py`)
+
+Complements step 5's SBC/coverage with the **z-score / posterior-contraction**
+diagnostic of Schad, Betancourt & Vasishth (2021, "Toward a principled
+Bayesian workflow"), computed on the same kind of held-out, full-prior
+validation set as `validate_recovery.py`:
+
+    contraction_i = 1 - var(posterior_i) / var(prior_i)
+    z_i           = (posterior_mean_i - theta_true_i) / posterior_sd_i
+
+Plotted as contraction (x) vs. z-score (y), per parameter. High contraction
+with small |z| is the good case (data are informative and recover the
+truth); high contraction with large |z| is the case worth flagging -- a
+posterior that is tight but confidently wrong; low contraction just means
+the data don't move that parameter much at those settings, in which case a
+large |z| is less concerning. Since `A`'s prior is not itself Uniform
+(`A = frac * b`, see `rdm_dr_simulator.sample_prior`), prior variance is
+estimated by Monte Carlo rather than assumed analytically.
+
+This is a *global* (full-prior) identifiability check, distinct from
+`sensitivity_analysis.py`'s *local* one-at-a-time sensitivity anchored on
+each participant's already-fitted posterior mean -- the two are
+complementary views of the same underlying question (which parameters are
+well-identified by this design), one swept across the prior, the other
+zoomed in on the empirically relevant region.
+
 ## 6. Fit the real data (`fit_real_data.py`)
 
 Loads the CSV (`rt, choice, correct, dr, drt, participant`), groups by
@@ -251,6 +277,7 @@ and S2 are analyzed: S2/S3/S4 are byte-identical rows in
 | `sanity_checks.py` | Qualitative benchmark checks against the paper | Yes (`sanity_checks.png`) |
 | `bayesflow_model.py` | Simulator wrapper, adapter, networks, training loop | No (BayesFlow unavailable here) |
 | `validate_recovery.py` | Parameter recovery, RMSE/bias, SBC, coverage | No (needs trained approximator) |
+| `posterior_contraction.py` | Global posterior-contraction / z-score diagnostic (Schad et al., 2021) | No (needs trained approximator) |
 | `fit_real_data.py` | Load real CSV, per-participant posterior inference | No (needs approximator + CSV) |
 | `posterior_predictive.py` | PPC plots, posterior pair plots | Yes (`demo_ppc.png`, synthetic stand-in) |
 | `sensitivity_analysis.py` | Local sensitivity analysis (simulator behavior + posterior robustness) | Part A: Yes; Part B: No (needs a working BayesFlow/Keras install) |
@@ -264,6 +291,7 @@ pip install -r requirements.txt
 python3 sanity_checks.py                 # step 2 check (no BayesFlow needed)
 python3 run_pipeline.py train            # steps 2-4: train the amortized posterior
 python run_pipeline.py validate         # step 5: recovery / SBC / coverage
+python run_pipeline.py contraction      # step 5b: global posterior-contraction / z-score diagnostic
 # put your CSV at the path set in fit_real_data.CSV_PATH, then:
 python3 run_pipeline.py fit              # step 6: fit real participants
 python3 run_pipeline.py ppc              # step 7: PPC (edit __main__ to use real fit results)
